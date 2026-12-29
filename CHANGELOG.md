@@ -1,5 +1,19 @@
 # Changelog / История изменений
 
+## 1.3.0
+
+**English**
+- Added **tinyasr** (`dkaraush/tinyasr`, INT4 Zipformer, CPU-only) as a second speech recognition engine alongside `faster-whisper`. Select it in the GUI ("Engine") or pass `--engine tinyasr` on the command line.
+- Tiny model packs (~30–38 MB per language group, e.g. `en-ru-uk.tzf.gz`), built-in Silero VAD, punctuation, word timestamps, and automatic language detection via `tinylid`.
+- `tinyasr.dll` is now compiled from Rust in GitHub Actions and bundled into both `WhisperSRT-Windows.zip` and `WhisperSRT.exe`.
+- Note: `tinyasr` does not support Whisper's built-in `--task translate`; use NLLB-200 machine translation (`--translate-to`) instead.
+
+**Русский**
+- Добавлен **tinyasr** (`dkaraush/tinyasr`, INT4 Zipformer, только CPU) как второй движок распознавания речи рядом с `faster-whisper`. Выбирается в окне («Движок») или флагом `--engine tinyasr` в консоли.
+- Компактные языковые пакеты (~30–38 МБ на группу языков, например `en-ru-uk.tzf.gz`), встроенный Silero VAD, пунктуация, тайминги по словам и автоопределение языка через `tinylid`.
+- `tinyasr.dll` теперь собирается из Rust в GitHub Actions и включается в `WhisperSRT-Windows.zip` и `WhisperSRT.exe`.
+- Примечание: `tinyasr` не поддерживает встроенный `--task translate` от Whisper; для перевода используйте машинный перевод NLLB-200 (`--translate-to`).
+
 ## 1.2.2
 
 **English**

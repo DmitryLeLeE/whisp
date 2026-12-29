@@ -26,11 +26,13 @@ NVIDIA GPU: CUDA 12 (cuBLAS) and cuDNN 9 are needed and are not included. If the
 
 
 **English**
-- Fixed: recognition failed on every file with the error "open() got an unexpected keyword argument 'metadata_errors'" (incompatibility of faster-whisper with the new PyAV 19). If you downloaded 1.2.0 or 1.2.1, please update.
-- The self-test now decodes a real audio file, so this kind of breakage is caught before a release.
-- The single-file `WhisperSRT.exe` is available next to the folder version.
+- Added **tinyasr** (`dkaraush/tinyasr`, INT4 Zipformer, CPU-only) as a second speech recognition engine alongside `faster-whisper` (`--engine tinyasr` in CLI or the **Engine** selector in the GUI).
+- Compact downloadable language packs (~30–38 MB each, e.g. `en-ru-uk.tzf.gz`), built-in Silero VAD, punctuation, word timestamps, and automatic language detection via `tinylid`.
+- `tinyasr.dll` is compiled in GitHub Actions and bundled into both `WhisperSRT-Windows.zip` and `WhisperSRT.exe`.
+- Note: `tinyasr` does not support Whisper's built-in English translation (`--task translate`); use NLLB-200 machine translation (`--translate-to`) instead.
 
 **Русский**
-- Исправлено: распознавание падало на любом файле с ошибкой «open() got an unexpected keyword argument 'metadata_errors'» (несовместимость faster-whisper с новым PyAV 19). Если вы скачали 1.2.0 или 1.2.1, обновитесь.
-- Самопроверка теперь декодирует настоящий звуковой файл, поэтому такие поломки ловятся до релиза.
-- Одиночный `WhisperSRT.exe` доступен рядом с папочной версией.
+- Добавлен **tinyasr** (`dkaraush/tinyasr`, INT4 Zipformer, только CPU) как второй движок распознавания речи рядом с `faster-whisper` (`--engine tinyasr` в консоли или переключатель **«Движок»** в окне).
+- Компактные языковые пакеты (~30–38 МБ, например `en-ru-uk.tzf.gz`), встроенный Silero VAD, пунктуация, тайминги по словам и автоопределение языка через `tinylid`.
+- `tinyasr.dll` собирается в GitHub Actions и входит в `WhisperSRT-Windows.zip` и `WhisperSRT.exe`.
+- Примечание: `tinyasr` не поддерживает встроенный перевод речи средствами Whisper (`--task translate`); для перевода используйте машинный перевод NLLB-200 (`--translate-to`).
