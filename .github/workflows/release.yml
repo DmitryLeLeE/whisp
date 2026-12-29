@@ -35,10 +35,26 @@ jobs:
           pip install -r requirements-build.txt
 
       - name: Check that the sources are valid Python
-        run: python -m py_compile WhisperSRT_GUI.py whisper_universal.py translator.py hub.py i18n.py tools/make_version_info.py tools/check_exe_icon.py
+        run: python -m py_compile WhisperSRT_GUI.py whisper_universal.py tinyasr_backend.py translator.py hub.py i18n.py tools/make_version_info.py tools/check_exe_icon.py
 
       - name: Check the translation tables (RU/EN)
         run: python tests/check_i18n.py
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build tinyasr.dll (C API)
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/dkaraush/tinyasr.git tinyasr_src
+          $cargoToml = Get-Content tinyasr_src\Cargo.toml -Raw
+          $cargoToml = $cargoToml -replace 'crate-type = \["rlib", "staticlib"\]', 'crate-type = ["rlib", "staticlib", "cdylib"]'
+          Set-Content -Path tinyasr_src\Cargo.toml -Value $cargoToml -Encoding UTF8 -NoNewline
+          cargo build --manifest-path tinyasr_src\Cargo.toml --release --features c-api
+          New-Item -ItemType Directory -Force -Path tinyasr_bin | Out-Null
+          Copy-Item tinyasr_src\target\release\tinyasr.dll tinyasr_bin\tinyasr.dll
+          Remove-Item -Recurse -Force tinyasr_src
+          Get-Item tinyasr_bin\tinyasr.dll | Select-Object Name, Length
 
       - name: Download FFmpeg (LGPL build)
         shell: pwsh
@@ -64,6 +80,7 @@ jobs:
             "dist\WhisperSRT\WhisperSRT.exe",
             "dist\WhisperSRT\_internal\ffmpeg_bin\ffmpeg.exe",
             "dist\WhisperSRT\_internal\ffmpeg_bin\ffprobe.exe",
+            "dist\WhisperSRT\_internal\tinyasr_bin\tinyasr.dll",
             "dist\WhisperSRT\_internal\assets\icon.ico"
           )) {
             if (-not (Test-Path $path)) { throw "Missing in build output: $path" }

@@ -28,6 +28,11 @@ exit /b 1
 python tools\make_version_info.py
 if errorlevel 1 goto failed
 
+set "EXTRA_DATA="
+if exist "tinyasr_bin\tinyasr.dll" (
+    set "EXTRA_DATA=--add-data tinyasr_bin;tinyasr_bin"
+)
+
 python -m PyInstaller --noconfirm --clean ^
     --name "WhisperSRT" ^
     --windowed ^
@@ -36,6 +41,7 @@ python -m PyInstaller --noconfirm --clean ^
     --version-file "version_info.txt" ^
     --add-data "ffmpeg_bin;ffmpeg_bin" ^
     --add-data "assets;assets" ^
+    %EXTRA_DATA% ^
     --collect-all "faster_whisper" ^
     --collect-all "ctranslate2" ^
     --collect-all "onnxruntime" ^
@@ -44,6 +50,7 @@ python -m PyInstaller --noconfirm --clean ^
     --collect-all "tkinterdnd2" ^
     --collect-all "sentencepiece" ^
     --hidden-import "whisper_universal" ^
+    --hidden-import "tinyasr_backend" ^
     --hidden-import "translator" ^
     --hidden-import "hub" ^
     --hidden-import "i18n" ^

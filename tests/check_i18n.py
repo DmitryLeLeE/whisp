@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 
 import i18n  # noqa: E402
 
-SOURCES = ["whisper_universal.py", "WhisperSRT_GUI.py", "translator.py", "hub.py"]
+SOURCES = ["whisper_universal.py", "WhisperSRT_GUI.py", "translator.py", "hub.py", "tinyasr_backend.py"]
 KEY = re.compile(r'"((?:ui|log|err|help|lang|stream)\.[a-z_0-9.{}]+)"')
 DYNAMIC = {
     "lang.{code}": [f"lang.{c}" for c in i18n._NATIVE],

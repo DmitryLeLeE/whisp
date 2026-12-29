@@ -41,6 +41,8 @@ SUPPORTED_EXTENSIONS = {
     ".ogg", ".opus", ".wav", ".wma",
 }
 
+ENGINE_CHOICES = ("faster-whisper", "tinyasr")
+TINYASR_MODEL_NAME = "tinyasr-int4"
 MODEL_CHOICES = ("tiny", "base", "small", "medium", "large-v3", "turbo")
 OUTPUT_FORMATS = ("srt", "vtt", "txt", "json", "ass")
 VARIANTS = ("original", "translated", "bilingual")
@@ -122,6 +124,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("input", type=Path, nargs="?", help=t("help.input"))
     parser.add_argument("-o", "--output-dir", type=Path, default=None, help=t("help.output_dir"))
     parser.add_argument("-r", "--recursive", action="store_true", help=t("help.recursive"))
+    parser.add_argument("--engine", choices=ENGINE_CHOICES, default="faster-whisper", help=t("help.engine"))
     parser.add_argument("-m", "--model", choices=MODEL_CHOICES, default="small", help=t("help.model"))
     parser.add_argument("--model-dir", type=Path, default=None, help=t("help.model_dir"))
     parser.add_argument("-l", "--language", default="auto", help=t("help.language"))
@@ -157,6 +160,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error(str(exc))
     if args.max_line_chars < 0 or args.max_lines < 1 or args.max_duration < 0:
         parser.error(t("err.bad_limits"))
+
+    if args.engine == "tinyasr" and args.task == "translate":
+        parser.error(t("err.tinyasr_no_translate"))
 
     args.translate_to = args.translate_to.strip().lower()
     if args.translate_to:
@@ -567,8 +573,12 @@ def model_repo_id(name: str) -> str | None:
     return FALLBACK_MODEL_REPOS.get(name)
 
 
-def find_cached_model(name: str, cache_dir: Path | None = None) -> Path | None:
+def find_cached_model(name: str, cache_dir: Path | None = None,
+                      engine: str = "faster-whisper", language: str | None = None) -> Path | None:
     """Folder of a downloaded model, or None if the model is not on disk yet."""
+    if engine == "tinyasr":
+        import tinyasr_backend
+        return tinyasr_backend.find_cached_tinyasr(language, cache_dir)
     repo = model_repo_id(name)
     if repo is None:
         return None
@@ -579,8 +589,13 @@ def download_model(
     name: str,
     cache_dir: Path | None = None,
     progress: Callable[[int, int], None] | None = None,
+    engine: str = "faster-whisper",
+    language: str | None = None,
 ) -> Path:
     """Downloads the model if missing; reports progress as (bytes done, bytes total)."""
+    if engine == "tinyasr":
+        import tinyasr_backend
+        return tinyasr_backend.download_tinyasr_models(language, cache_dir, progress)
     repo = model_repo_id(name)
     if repo is None:
         raise ValueError(t("err.unknown_model", name=name))
@@ -617,7 +632,11 @@ def create_model(
     device: str,
     compute_type: str,
     cache_dir: Path | None = None,
-) -> WhisperModel:
+    engine: str = "faster-whisper",
+) -> Any:
+    if engine == "tinyasr":
+        import tinyasr_backend
+        return tinyasr_backend.TinyASRModel(cache_dir=cache_dir)
     from faster_whisper import WhisperModel  # heavy import: only when the model is really needed
 
     ensure_av_compat()
@@ -661,15 +680,27 @@ def _is_cuda_error(exc: Exception) -> bool:
 
 
 def _run_transcription(
-    model: WhisperModel,
+    model: Any,
     audio_path: Path,
     language: str | None,
     beam_size: int,
     args: argparse.Namespace,
     progress_callback: Callable[[float, float], None] | None,
 ) -> tuple[list[Any], float, str | None]:
-    word_level = getattr(args, "max_line_chars", 0) > 0 or getattr(args, "max_duration", 0) > 0
+    engine = getattr(args, "engine", "faster-whisper")
     cancel: threading.Event | None = getattr(args, "cancel_event", None)
+    if engine == "tinyasr":
+        segments, total_duration, detected = model.transcribe(
+            audio_path,
+            language=language,
+            beam_size=beam_size,
+            cancel_event=cancel,
+            progress_callback=progress_callback,
+        )
+        LOG.info(t("log.duration", seconds=total_duration, language=detected))
+        return segments, total_duration, detected
+
+    word_level = getattr(args, "max_line_chars", 0) > 0 or getattr(args, "max_duration", 0) > 0
     segments_generator, info = model.transcribe(
         str(audio_path),
         language=language,
@@ -898,13 +929,22 @@ def main(argv: list[str] | None = None) -> int:
     LOG.info(t("log.found_files", count=len(files)))
     provider: TranslatorProvider | None = None
     try:
-        device = resolve_device(args.device)
-        compute_type = get_compute_type(device)
+        if args.engine == "tinyasr":
+            device = "cpu"
+            compute_type = "int4"
+            download_model(TINYASR_MODEL_NAME, args.model_dir, _percent_logger("log.download_progress"),
+                           engine="tinyasr", language=args.language)
+            LOG.info(t("log.loading_tinyasr"))
+            model = create_model(TINYASR_MODEL_NAME, device, compute_type, args.model_dir, engine="tinyasr")
+            LOG.info(t("log.model_loaded"))
+        else:
+            device = resolve_device(args.device)
+            compute_type = get_compute_type(device)
 
-        download_model(args.model, args.model_dir, _percent_logger("log.download_progress"))
-        LOG.info(t("log.loading_model", name=args.model, device=device, compute=compute_type))
-        model = create_model(args.model, device, compute_type, args.model_dir)
-        LOG.info(t("log.model_loaded"))
+            download_model(args.model, args.model_dir, _percent_logger("log.download_progress"))
+            LOG.info(t("log.loading_model", name=args.model, device=device, compute=compute_type))
+            model = create_model(args.model, device, compute_type, args.model_dir)
+            LOG.info(t("log.model_loaded"))
         if args.translate_to:
             LOG.info(t("log.mt_license"))
             provider = TranslatorProvider(device, args.model_dir, _percent_logger("log.download_progress_mt"))

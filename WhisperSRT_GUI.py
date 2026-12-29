@@ -48,12 +48,14 @@ except Exception:  # drag and drop is optional
 
 APP_USER_MODEL_ID = "DmitryLeLeE.WhisperSRT"
 UI_LANGUAGE_NAMES = {"ru": "Русский", "en": "English"}
+ENGINE_CODES = ("faster-whisper", "tinyasr")
 MODE_CODES = ("transcribe", "translate", "mt")
 DEVICE_CODES = ("auto", "cpu")
 MT_FRACTION = 0.15  # share of the progress bar given to translation when it is enabled
 
 DEFAULT_SETTINGS = {
     "ui_language": "auto",
+    "engine": "faster-whisper",
     "model": "small",
     "language": "ru",
     "mode": "transcribe",
@@ -100,6 +102,13 @@ def language_labels() -> dict[str, str]:
 
 def target_labels() -> dict[str, str]:
     return {t(f"lang.{code}"): code for code in mt.LANGUAGE_CODES}
+
+
+def engine_labels() -> dict[str, str]:
+    return {
+        t("ui.engine.faster_whisper"): "faster-whisper",
+        t("ui.engine.tinyasr"): "tinyasr",
+    }
 
 
 def mode_labels() -> dict[str, str]:
@@ -374,6 +383,10 @@ class WhisperSRTApp:
         self.outer: ttk.Frame | None = None
 
         s = self.settings
+        engine_code = s.get("engine", "faster-whisper")
+        if engine_code not in ENGINE_CODES:
+            engine_code = "faster-whisper"
+        self.engine_var = tk.StringVar(value=label_for(engine_labels(), engine_code))
         self.model_var = tk.StringVar(value=s["model"] if s["model"] in core.MODEL_CHOICES else "small")
         self.language_var = tk.StringVar(value=label_for(language_labels(), s["language"]))
         self.mode_var = tk.StringVar(value=label_for(mode_labels(), s["mode"]))
@@ -405,6 +418,7 @@ class WhisperSRTApp:
         self._on_selection_changed()
         self._set_status("ui.stat.add_files")
         self._refresh_model_status()
+        self.language_var.trace_add("write", lambda *_: self._refresh_model_status())
         self.model_var.trace_add("write", lambda *_: self._refresh_model_status())
         self.model_dir_var.trace_add("write", lambda *_: self._refresh_model_status())
         self.root.after(100, self._poll_queue)
@@ -493,9 +507,15 @@ class WhisperSRTApp:
         recog.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         recog.columnconfigure(1, weight=1)
 
-        ttk.Label(recog, text=t("ui.model")).grid(row=0, column=0, sticky="w", padx=(0, 8), pady=3)
+        ttk.Label(recog, text=t("ui.engine")).grid(row=0, column=0, sticky="w", padx=(0, 8), pady=3)
+        self.engine_box = ttk.Combobox(recog, textvariable=self.engine_var, values=tuple(engine_labels()),
+                                       state="readonly")
+        self.engine_box.grid(row=0, column=1, sticky="ew", pady=3)
+        self.engine_box.bind("<<ComboboxSelected>>", lambda _e: (self._refresh_widget_states(), self._refresh_model_status()))
+
+        ttk.Label(recog, text=t("ui.model")).grid(row=1, column=0, sticky="w", padx=(0, 8), pady=3)
         model_cell = ttk.Frame(recog)
-        model_cell.grid(row=0, column=1, sticky="ew", pady=3)
+        model_cell.grid(row=1, column=1, sticky="ew", pady=3)
         model_cell.columnconfigure(0, weight=1)
         self.model_box = ttk.Combobox(model_cell, textvariable=self.model_var, values=core.MODEL_CHOICES,
                                       state="readonly", width=12)
@@ -503,39 +523,39 @@ class WhisperSRTApp:
         self.download_button = ttk.Button(model_cell, text=t("ui.download"), command=self._download_model)
         self.download_button.grid(row=0, column=1, padx=(8, 0))
         ttk.Label(recog, textvariable=self.model_status_var, foreground="gray", wraplength=330).grid(
-            row=1, column=1, sticky="w")
+            row=2, column=1, sticky="w")
 
-        ttk.Label(recog, text=t("ui.speech_language")).grid(row=2, column=0, sticky="w", padx=(0, 8), pady=3)
+        ttk.Label(recog, text=t("ui.speech_language")).grid(row=3, column=0, sticky="w", padx=(0, 8), pady=3)
         self.language_box = ttk.Combobox(recog, textvariable=self.language_var, values=tuple(language_labels()),
                                          state="readonly")
-        self.language_box.grid(row=2, column=1, sticky="ew", pady=3)
+        self.language_box.grid(row=3, column=1, sticky="ew", pady=3)
 
-        ttk.Label(recog, text=t("ui.result")).grid(row=3, column=0, sticky="w", padx=(0, 8), pady=3)
+        ttk.Label(recog, text=t("ui.result")).grid(row=4, column=0, sticky="w", padx=(0, 8), pady=3)
         self.mode_box = ttk.Combobox(recog, textvariable=self.mode_var, values=tuple(mode_labels()), state="readonly")
-        self.mode_box.grid(row=3, column=1, sticky="ew", pady=3)
+        self.mode_box.grid(row=4, column=1, sticky="ew", pady=3)
         self.mode_box.bind("<<ComboboxSelected>>", lambda _e: self._refresh_widget_states())
 
-        ttk.Label(recog, text=t("ui.translate_to")).grid(row=4, column=0, sticky="w", padx=(0, 8), pady=3)
+        ttk.Label(recog, text=t("ui.translate_to")).grid(row=5, column=0, sticky="w", padx=(0, 8), pady=3)
         self.target_box = ttk.Combobox(recog, textvariable=self.target_var, values=tuple(target_labels()),
                                        state="readonly")
-        self.target_box.grid(row=4, column=1, sticky="ew", pady=3)
+        self.target_box.grid(row=5, column=1, sticky="ew", pady=3)
         ttk.Label(recog, textvariable=self.mt_status_var, foreground="gray", wraplength=330).grid(
-            row=5, column=1, sticky="w")
+            row=6, column=1, sticky="w")
 
-        ttk.Label(recog, text=t("ui.device")).grid(row=6, column=0, sticky="w", padx=(0, 8), pady=3)
+        ttk.Label(recog, text=t("ui.device")).grid(row=7, column=0, sticky="w", padx=(0, 8), pady=3)
         self.device_box = ttk.Combobox(recog, textvariable=self.device_var, values=tuple(device_labels()),
                                        state="readonly")
-        self.device_box.grid(row=6, column=1, sticky="ew", pady=3)
+        self.device_box.grid(row=7, column=1, sticky="ew", pady=3)
 
-        ttk.Label(recog, text=t("ui.model_dir")).grid(row=7, column=0, sticky="w", padx=(0, 8), pady=3)
+        ttk.Label(recog, text=t("ui.model_dir")).grid(row=8, column=0, sticky="w", padx=(0, 8), pady=3)
         model_dir_cell = ttk.Frame(recog)
-        model_dir_cell.grid(row=7, column=1, sticky="ew", pady=3)
+        model_dir_cell.grid(row=8, column=1, sticky="ew", pady=3)
         model_dir_cell.columnconfigure(0, weight=1)
         self.model_dir_entry = ttk.Entry(model_dir_cell, textvariable=self.model_dir_var)
         self.model_dir_entry.grid(row=0, column=0, sticky="ew")
         self.model_dir_button = ttk.Button(model_dir_cell, text="…", width=3, command=self._choose_model_dir)
         self.model_dir_button.grid(row=0, column=1, padx=(8, 0))
-        ttk.Label(recog, text=t("ui.model_dir_hint"), foreground="gray").grid(row=8, column=1, sticky="w")
+        ttk.Label(recog, text=t("ui.model_dir_hint"), foreground="gray").grid(row=9, column=1, sticky="w")
 
         result = ttk.LabelFrame(settings_row, text=t("ui.subtitles_and_saving"), padding=10)
         result.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
@@ -645,6 +665,7 @@ class WhisperSRTApp:
     def _set_ui_language(self, code: str) -> None:
         """Rebuilds the window in the new language, keeping every value the user entered."""
         old = {
+            "engine": self._engine_code(),
             "language": language_labels().get(self.language_var.get(), "auto"),
             "mode": mode_labels().get(self.mode_var.get(), "transcribe"),
             "target": target_labels().get(self.target_var.get(), "en"),
@@ -658,6 +679,7 @@ class WhisperSRTApp:
             self.outer.destroy()
         self.ui_language = i18n.set_language(code)
         self.settings["ui_language"] = self.ui_language
+        self.engine_var.set(label_for(engine_labels(), old["engine"]))
         self.language_var.set(label_for(language_labels(), old["language"]))
         self.mode_var.set(label_for(mode_labels(), old["mode"]))
         self.target_var.set(label_for(target_labels(), old["target"]))
@@ -897,12 +919,18 @@ class WhisperSRTApp:
         self.tree.set(item.iid, "track", self._track_text(item))
 
     # ------------------------------------------------------------------ parameters
+    def _engine_code(self) -> str:
+        return engine_labels().get(self.engine_var.get(), "faster-whisper")
+
     def _mode_code(self) -> str:
         return mode_labels().get(self.mode_var.get(), "transcribe")
 
     def _refresh_widget_states(self) -> None:
         """Enables the translation and splitting controls only when they apply."""
         idle = not self.busy
+        is_tinyasr = self._engine_code() == "tinyasr"
+        self.model_box.configure(state="readonly" if idle and not is_tinyasr else "disabled")
+        self.device_box.configure(state="readonly" if idle and not is_tinyasr else "disabled")
         mt_on = self._mode_code() == "mt" and idle
         self.target_box.configure(state="readonly" if mt_on else "disabled")
         for check in self.variant_checks:
@@ -927,14 +955,16 @@ class WhisperSRTApp:
         return Path(text).expanduser() if text else None
 
     def _refresh_model_status(self) -> None:
-        name = self.model_var.get()
+        engine = self._engine_code()
+        name = core.TINYASR_MODEL_NAME if engine == "tinyasr" else self.model_var.get()
+        lang = language_labels().get(self.language_var.get(), "auto")
         model_dir = self._model_dir()
         self.model_state = "checking"
         self.mt_state = "checking"
         self._render_model_status()
 
         def check() -> None:
-            cached = core.find_cached_model(name, model_dir)
+            cached = core.find_cached_model(name, model_dir, engine=engine, language=lang)
             self.messages.put(("modelstate", name, str(model_dir) if model_dir else "", cached is not None))
             translator_cached = mt.find_cached_translator(model_dir) is not None
             self.messages.put(("mtstate", str(model_dir) if model_dir else "", translator_cached))
@@ -955,6 +985,7 @@ class WhisperSRTApp:
         data = dict(self.settings)
         data.update({
             "ui_language": self.ui_language,
+            "engine": self._engine_code(),
             "model": self.model_var.get(),
             "language": language_labels().get(self.language_var.get(), "auto"),
             "mode": self._mode_code(),
@@ -989,7 +1020,7 @@ class WhisperSRTApp:
                        self.model_dir_button, self.download_button, self.overwrite_check, self.split_check,
                        self.notify_check):
             widget.configure(state=state)
-        for widget in (self.model_box, self.language_box, self.mode_box, self.device_box):
+        for widget in (self.engine_box, self.model_box, self.language_box, self.mode_box, self.device_box):
             widget.configure(state=readonly)
         for check in self.format_checks:
             check.configure(state=state)
@@ -1019,7 +1050,11 @@ class WhisperSRTApp:
             messagebox.showwarning(title, t("ui.msg.pick_format"))
             return None
 
+        engine = self._engine_code()
         mode = self._mode_code()
+        if engine == "tinyasr" and mode == "translate":
+            messagebox.showwarning(title, t("ui.msg.tinyasr_no_translate"))
+            return None
         variants = ["original"]
         target = ""
         if mode == "mt":
@@ -1062,7 +1097,8 @@ class WhisperSRTApp:
         return {
             "files": [(self.items[iid].iid, self.items[iid].path, self.items[iid].choice,
                        self.items[iid].duration) for iid in self.item_order],
-            "model_name": self.model_var.get().strip(),
+            "engine": engine,
+            "model_name": core.TINYASR_MODEL_NAME if engine == "tinyasr" else self.model_var.get().strip(),
             "language": language_labels().get(self.language_var.get(), "auto"),
             "task": "translate" if mode == "translate" else "transcribe",
             "translate_to": target,
@@ -1105,7 +1141,13 @@ class WhisperSRTApp:
     def _download_model(self) -> None:
         if self.busy:
             return
-        options = {"model_name": self.model_var.get().strip(), "model_dir": self._model_dir()}
+        engine = self._engine_code()
+        options = {
+            "engine": engine,
+            "language": language_labels().get(self.language_var.get(), "auto"),
+            "model_name": core.TINYASR_MODEL_NAME if engine == "tinyasr" else self.model_var.get().strip(),
+            "model_dir": self._model_dir(),
+        }
         if options["model_dir"] is not None:
             try:
                 options["model_dir"].mkdir(parents=True, exist_ok=True)
@@ -1119,7 +1161,9 @@ class WhisperSRTApp:
         name = options["model_name"]
         try:
             core.download_model(name, options["model_dir"],
-                                lambda done, total: self.messages.put(("download", name, done, total)))
+                                lambda done, total: self.messages.put(("download", name, done, total)),
+                                engine=options.get("engine", "faster-whisper"),
+                                language=options.get("language", "auto"))
             self.messages.put(("status", "ui.stat.downloaded", {"name": name}))
         except Exception as exc:
             self.messages.put(("log", t("ui.log.download_error", error=exc)))
@@ -1138,18 +1182,27 @@ class WhisperSRTApp:
         failures: list[tuple[Path, str]] = []
         cancelled = False
         put = self.messages.put
+        engine = options.get("engine", "faster-whisper")
         try:
             put(("status", "ui.stat.checking_model", {"name": model_name}))
             core.download_model(model_name, options["model_dir"],
-                                lambda done, total: put(("download", model_name, done, total)))
+                                lambda done, total: put(("download", model_name, done, total)),
+                                engine=engine, language=options["language"])
             if self.cancel_event.is_set():
                 raise Cancelled()
 
-            device = core.resolve_device(options["device_choice"])
-            compute_type = core.get_compute_type(device)
-            put(("status", "ui.stat.loading_model", {"name": model_name}))
-            put(("log", t("ui.log.device", device=device, compute=compute_type)))
-            model = core.create_model(model_name, device, compute_type, options["model_dir"])
+            if engine == "tinyasr":
+                device = "cpu"
+                compute_type = "int4"
+                put(("status", "ui.stat.loading_model", {"name": model_name}))
+                put(("log", t("ui.log.device", device=device, compute=compute_type)))
+                model = core.create_model(model_name, device, compute_type, options["model_dir"], engine="tinyasr")
+            else:
+                device = core.resolve_device(options["device_choice"])
+                compute_type = core.get_compute_type(device)
+                put(("status", "ui.stat.loading_model", {"name": model_name}))
+                put(("log", t("ui.log.device", device=device, compute=compute_type)))
+                model = core.create_model(model_name, device, compute_type, options["model_dir"])
             put(("log", t("ui.log.model_ready", name=model_name)))
             put(("modeldone", model_name))
 
@@ -1187,6 +1240,7 @@ class WhisperSRTApp:
                     continue
 
                 args = SimpleNamespace(
+                    engine=engine,
                     audio_stream=choice, temp_dir=None, language=options["language"], task=options["task"],
                     beam_size=5, vad_filter=True, quiet_progress=True, device=options["device_choice"],
                     model_dir=options["model_dir"], max_line_chars=options["max_line_chars"],
@@ -1374,7 +1428,8 @@ class WhisperSRTApp:
         elif kind == "modelstate":
             _, name, model_dir, cached = message
             current_dir = str(self._model_dir()) if self._model_dir() else ""
-            if name == self.model_var.get() and model_dir == current_dir:
+            expected = core.TINYASR_MODEL_NAME if self._engine_code() == "tinyasr" else self.model_var.get()
+            if name == expected and model_dir == current_dir:
                 self.model_state = "cached" if cached else "missing"
                 self._render_model_status()
         elif kind == "mtstate":
@@ -1384,7 +1439,8 @@ class WhisperSRTApp:
                 self.mt_state = "cached" if cached else "missing"
                 self._render_model_status()
         elif kind == "modeldone":
-            if message[1] == self.model_var.get():
+            expected = core.TINYASR_MODEL_NAME if self._engine_code() == "tinyasr" else self.model_var.get()
+            if message[1] == expected:
                 self.model_state = "cached"
                 self._render_model_status()
         elif kind == "notify":
